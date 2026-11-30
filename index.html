@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Winter Village</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #1a1218;
+    color: #5c2d3e;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  #stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #scene-container {
+    position: relative;
+    max-width: 100vw;
+    max-height: 100vh;
+    aspect-ratio: 3 / 2;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    overflow: hidden;
+    border-radius: 8px;
+    background: #222;
+  }
+
+  #village-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: filter 1.4s ease;
+    pointer-events: none;
+  }
+
+  /* Time of day image filters */
+  .mode-day #village-img    { filter: brightness(1) saturate(1); }
+  .mode-sunset #village-img { filter: brightness(0.82) saturate(1.25) sepia(0.28) hue-rotate(-14deg); }
+  .mode-night #village-img  { filter: brightness(0.38) contrast(1.18) saturate(0.85) hue-rotate(15deg); }
+
+  #fx-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+
+  /* Control Panel (Light Pink, 50% Transparent) */
+  #controls-wrapper {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-width: 96vw;
+  }
+
+  #toggle-panel-btn {
+    background: rgba(255, 224, 234, 0.5);
+    color: #5c2d3e;
+    border: 1px solid rgba(244, 182, 204, 0.65);
+    border-radius: 999px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.22);
+    backdrop-filter: blur(8px);
+    transition: transform 0.15s, background 0.2s;
+  }
+  #toggle-panel-btn:hover { background: rgba(255, 212, 227, 0.7); transform: translateY(-1px); }
+
+  #controls {
+    background: rgba(255, 224, 234, 0.5);
+    border: 1.5px solid rgba(244, 182, 204, 0.65);
+    border-radius: 20px;
+    padding: 12px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(10px);
+    transition: opacity 0.25s, transform 0.25s;
+  }
+
+  #controls.hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(20px);
+    position: absolute;
+  }
+
+  .ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(255, 255, 255, 0.62);
+    padding: 4px;
+    border-radius: 999px;
+    border: 1px solid rgba(243, 198, 214, 0.7);
+  }
+
+  button.pill {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: #5c2d3e;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+  }
+
+  button.standalone {
+    background: rgba(255, 255, 255, 0.75);
+    border: 1px solid rgba(243, 198, 214, 0.8);
+  }
+
+  button.pill:hover {
+    background: rgba(255, 205, 222, 0.65);
+  }
+
+  button.pill.active,
+  button.standalone.active {
+    background: #e86f98;
+    color: #fff;
+    border-color: #e86f98;
+    box-shadow: 0 2px 8px rgba(232, 111, 152, 0.45);
+  }
+
+  #toast {
+    position: fixed;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    background: rgba(255, 224, 234, 0.85);
+    color: #5c2d3e;
+    border: 1px solid #f4b6cc;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s, transform 0.3s;
+    z-index: 30;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+    backdrop-filter: blur(8px);
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<div id="stage">
+  <div id="scene-container" class="mode-night">
+    <img id="village-img" src="village.jpg" alt="Winter Village">
+    <canvas id="fx-canvas"></canvas>
+  </div>
+</div>
+
+<div id="controls-wrapper">
+  <button id="toggle-panel-btn" type="button">🎀 Hide Controls</button>
+  <div id="controls">
+    <!-- Time of Day -->
+    <div class="ctrl-group" id="time-seg">
+      <button class="pill" type="button" data-time="day">☀️ Day</button>
+      <button class="pill" type="button" data-time="sunset">🌅 Sunset</button>
+      <button class="pill active" type="button" data-time="night">🌙 Night</button>
+    </div>
+
+    <!-- Snowfall -->
+    <div class="ctrl-group" id="snow-seg">
+      <button class="pill" type="button" data-snow="0">No Snow</button>
+      <button class="pill active" type="button" data-snow="1">❄️ Light</button>
+      <button class="pill" type="button" data-snow="2">🌨️ Heavy</button>
+      <button class="pill" type="button" data-snow="3">💨 Blizzard</button>
+    </div>
+
+    <!-- Visual Toggles -->
+    <button class="pill standalone active" type="button" id="btn-windows" data-toggle="windowsOn">🏠 Windows</button>
+    <!-- <button class="pill standalone" type="button" id="btn-xmas" data-toggle="xmasLights">🎄 Xmas Lights</button> -->
+
+    <button class="pill standalone active" type="button" id="btn-smoke" data-toggle="smokeOn">💨 Smoke</button>
+    <button class="pill standalone active" type="button" id="btn-skaters" data-toggle="skatersOn">⛸️ Skaters</button>
+    <button class="pill standalone" type="button" id="btn-aurora" data-toggle="auroraOn">🌌 Aurora</button>
+
+    <!-- Actions -->
+   <!--  <button class="pill standalone" type="button" id="btn-santa" data-action="santa">🎅 Santa</button>-->
+
+
+    <!-- Audio -->
+    <button class="pill standalone active" type="button" id="btn-music" data-action="music">🎵 Music</button>
+    <button class="pill standalone" type="button" id="btn-wind" data-action="wind">🌬️ Wind</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const container = document.getElementById('scene-container');
+  const img = document.getElementById('village-img');
+  const canvas = document.getElementById('fx-canvas');
+  const ctx = canvas.getContext('2d');
+  const toastEl = document.getElementById('toast');
+  const controls = document.getElementById('controls');
+  const panelBtn = document.getElementById('toggle-panel-btn');
+
+  // --- State ---
+  const state = {
+    time: 'night',      // 'day' | 'sunset' | 'night'
+    snowLevel: 1,       // 0..3
+    windowsOn: true,
+    xmasLights: false,
+    smokeOn: true,
+    skatersOn: true,
+    auroraOn: false,
+    musicOn: true,      // Default ON
+    windOn: false
+  };
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+
+  // --- Scene Coordinates (Normalized 0..1) ---
+  const houses = [
+    { x: 0.215, y: 0.745, on: true, windows: [[0.205,0.755],[0.228,0.752]] },
+    { x: 0.255, y: 0.815, on: true, windows: [[0.245,0.822]] },
+    { x: 0.335, y: 0.855, on: true, windows: [[0.312,0.862],[0.352,0.855],[0.342,0.875]] },
+    { x: 0.288, y: 0.662, on: true, windows: [[0.282,0.668],[0.302,0.665]] },
+    { x: 0.352, y: 0.642, on: true, windows: [[0.348,0.648]] },
+    { x: 0.408, y: 0.628, on: true, windows: [[0.405,0.635]] },
+    { x: 0.388, y: 0.715, on: true, windows: [[0.378,0.722],[0.398,0.718]] },
+    { x: 0.442, y: 0.688, on: true, windows: [[0.435,0.695],[0.452,0.692]] },
+    { x: 0.515, y: 0.765, on: true, windows: [[0.502,0.772],[0.525,0.768]] },
+    { x: 0.558, y: 0.745, on: true, windows: [[0.552,0.752]] },
+    { x: 0.608, y: 0.715, on: true, windows: [[0.598,0.722],[0.622,0.718]] },
+    { x: 0.625, y: 0.865, on: true, windows: [[0.595,0.875],[0.618,0.885],[0.648,0.862]] },
+    { x: 0.722, y: 0.815, on: true, windows: [[0.708,0.822],[0.738,0.818]] },
+    { x: 0.815, y: 0.768, on: true, windows: [[0.805,0.775]] },
+    { x: 0.708, y: 0.665, on: true, windows: [[0.698,0.672],[0.718,0.668]] },
+    { x: 0.662, y: 0.638, on: true, windows: [[0.658,0.645]] },
+    { x: 0.608, y: 0.585, on: true, windows: [[0.602,0.592],[0.618,0.588]] },
+    { x: 0.658, y: 0.575, on: true, windows: [[0.655,0.582]] },
+    { x: 0.715, y: 0.578, on: true, windows: [[0.708,0.585]] },
+    { x: 0.768, y: 0.592, on: true, windows: [[0.762,0.598]] },
+    { x: 0.822, y: 0.542, on: true, windows: [[0.815,0.548],[0.832,0.545]] },
+    { x: 0.872, y: 0.552, on: true, windows: [[0.868,0.558]] },
+    { x: 0.915, y: 0.555, on: true, windows: [[0.912,0.562]] },
+    { x: 0.902, y: 0.625, on: true, windows: [[0.892,0.632],[0.915,0.628]] }
+  ];
+
+  const church = {
+    x: 0.525, y: 0.605, r: 0.055,
+    windows: [[0.495,0.635],[0.522,0.638],[0.542,0.632],[0.555,0.628],[0.538,0.565]]
+  };
+
+  const chimneys = [
+    [0.312, 0.785], [0.642, 0.785], [0.735, 0.745], [0.395, 0.668],
+    [0.615, 0.668], [0.895, 0.582], [0.722, 0.542], [0.222, 0.688]
+  ];
+
+  const lightStrings = [
+    [[0.48,0.61],[0.52,0.585],[0.56,0.60]],
+    [[0.532,0.545],[0.538,0.505],[0.545,0.545]],
+    [[0.28,0.82],[0.335,0.78],[0.38,0.825]],
+    [[0.57,0.83],[0.625,0.78],[0.675,0.835]],
+    [[0.68,0.78],[0.725,0.74],[0.765,0.785]],
+    [[0.35,0.69],[0.39,0.665],[0.425,0.695]],
+    [[0.58,0.69],[0.615,0.66],[0.645,0.695]],
+    [[0.865,0.605],[0.902,0.578],[0.935,0.608]],
+    [[0.12,0.65],[0.15,0.72],[0.11,0.78],[0.16,0.85]],
+    [[0.51,0.92],[0.535,0.88],[0.56,0.94]],
+    [[0.755,0.68],[0.775,0.63],[0.795,0.69]]
+  ];
+
+  // --- Particle Systems ---
+  const stars = Array.from({ length: 110 }, () => ({
+    x: Math.random(),
+    y: Math.random() * 0.42,
+    r: Math.random() * 1.4 + 0.4,
+    phase: Math.random() * Math.PI * 2,
+    speed: 0.02 + Math.random() * 0.04
+  }));
+
+  const snowflakes = Array.from({ length: 320 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    z: Math.random() * 0.8 + 0.2,
+    drift: Math.random() * Math.PI * 2
+  }));
+
+  const smokePuffs = [];
+  const fireworks = [];
+  const ripples = [];
+  let santa = null;
+
+  const skaters = Array.from({ length: 6 }, (_, i) => ({
+    cx: 0.22 + i * 0.055,
+    cy: 0.49 + (i % 2) * 0.045,
+    rx: 0.03 + Math.random() * 0.04,
+    ry: 0.012 + Math.random() * 0.015,
+    angle: Math.random() * Math.PI * 2,
+    speed: (0.008 + Math.random() * 0.008) * (i % 2 ? 1 : -1),
+    color: ['#e85d75','#4a90e2','#f5a623','#7ed321','#d0021b','#50e3c2'][i]
+  }));
+
+  // --- Web Audio API (Zero-Dependency Sound Engine) ---
+  let audioCtx = null;
+  let musicTimer = null;
+  let windNode = null;
+  let windGain = null;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      return audioCtx.resume();
+    }
+    return Promise.resolve();
+  }
+
+  function midiToFreq(m) {
+    return 440 * Math.pow(2, (m - 69) / 12);
+  }
+
+  function playCelloNote(midi, durationSec, volume = 0.075) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const freq = midiToFreq(midi);
+
+    const osc1 = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    const lfo = audioCtx.createOscillator();
+    const lfoGain = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(freq, now);
+
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 1.002, now);
+
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(4.8, now);
+    lfoGain.gain.setValueAtTime(freq * 0.006, now);
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc1.frequency);
+    lfoGain.connect(osc2.frequency);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(900, freq * 3.2), now);
+    filter.Q.setValueAtTime(1.2, now);
+
+    const attack = Math.min(0.22, durationSec * 0.35);
+    const release = 0.25;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + attack);
+    gain.gain.setValueAtTime(volume * 0.85, now + Math.max(attack, durationSec - 0.1));
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec + release);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc1.start(now);
+    osc2.start(now);
+    lfo.start(now);
+
+    const stopAt = now + durationSec + release + 0.05;
+    osc1.stop(stopAt);
+    osc2.stop(stopAt);
+    lfo.stop(stopAt);
+  }
+
+  function playXmasChime(midi, volume = 0.038) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const freq = midiToFreq(midi);
+
+    const osc = audioCtx.createOscillator();
+    const overtone = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const overGain = audioCtx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+
+    overtone.type = 'sine';
+    overtone.frequency.setValueAtTime(freq * 2.0, now);
+    overGain.gain.value = 0.25;
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+
+    osc.connect(gain);
+    overtone.connect(overGain);
+    overGain.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + 2.3);
+    overtone.stop(now + 2.3);
+  }
+
+  const silentNight = [
+    [55, 1.5, 79], [57, 0.5, 0], [55, 1.0, 0], [52, 3.0, 76],
+    [55, 1.5, 79], [57, 0.5, 0], [55, 1.0, 0], [52, 3.0, 76],
+    [62, 2.0, 86], [62, 1.0, 0], [59, 3.0, 83],
+    [60, 2.0, 84], [60, 1.0, 0], [55, 3.0, 79],
+    [57, 2.0, 81], [57, 1.0, 0], [60, 1.5, 84], [59, 0.5, 0], [57, 1.0, 0],
+    [55, 1.5, 79], [57, 0.5, 0], [55, 1.0, 0], [52, 3.0, 76],
+    [57, 2.0, 81], [57, 1.0, 0], [60, 1.5, 84], [59, 0.5, 0], [57, 1.0, 0],
+    [55, 1.5, 79], [57, 0.5, 0], [55, 1.0, 0], [52, 3.0, 76],
+    [62, 2.0, 86], [62, 1.0, 0], [65, 1.5, 89], [62, 0.5, 0], [59, 1.0, 0],
+    [60, 3.0, 84], [64, 3.0, 88],
+    [60, 1.0, 84], [55, 1.0, 0], [52, 1.0, 0], [55, 1.5, 79], [53, 0.5, 0], [50, 1.0, 0],
+    [48, 4.5, 72]
+  ];
+
+  let noteIdx = 0;
+  const beatMs = 560;
+
+  function scheduleNextNote() {
+    if (!state.musicOn) return;
+    const [celloMidi, beats, chimeMidi] = silentNight[noteIdx];
+    const durSec = (beats * beatMs) / 1000;
+
+    playCelloNote(celloMidi, durSec, 0.075);
+    if (chimeMidi) playXmasChime(chimeMidi, 0.038);
+
+    noteIdx = (noteIdx + 1) % silentNight.length;
+    musicTimer = setTimeout(scheduleNextNote, beats * beatMs);
+  }
+
+  function startMusic(reset = false) {
+    clearTimeout(musicTimer);
+    musicTimer = null;
+    if (reset) noteIdx = 0;
+    ensureAudio().then(() => {
+      if (state.musicOn && audioCtx.state === 'running' && !musicTimer) {
+        scheduleNextNote();
+      }
+    });
+  }
+
+  function stopMusic() {
+    clearTimeout(musicTimer);
+    musicTimer = null;
+  }
+
+  function toggleMusic() {
+    state.musicOn = !state.musicOn;
+    document.getElementById('btn-music').classList.toggle('active', state.musicOn);
+    if (state.musicOn) startMusic(false);
+    else stopMusic();
+  }
+
+  function unlockAudioOnce() {
+    if (state.musicOn && !musicTimer) {
+      startMusic(true);
+    }
+    window.removeEventListener('pointerdown', unlockAudioOnce);
+    window.removeEventListener('keydown', unlockAudioOnce);
+  }
+  window.addEventListener('pointerdown', unlockAudioOnce);
+  window.addEventListener('keydown', unlockAudioOnce);
+  try { startMusic(true); } catch (_) {}
+
+  function playChurchBell() {
+    ensureAudio().then(() => {
+      const now = audioCtx.currentTime;
+      [330, 660, 990].forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.1 / (i + 1), now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.8 - i * 0.4);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 2.9);
+      });
+    });
+  }
+
+  function playFireworkPop() {
+    ensureAudio().then(() => {
+      const now = audioCtx.currentTime;
+      const bufferSize = audioCtx.sampleRate * 0.25;
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 600;
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start(now);
+    });
+  }
+
+  function toggleWind() {
+    state.windOn = !state.windOn;
+    document.getElementById('btn-wind').classList.toggle('active', state.windOn);
+    if (state.windOn) {
+      ensureAudio().then(() => {
+        if (!state.windOn) return;
+        const bufferSize = audioCtx.sampleRate * 2;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+        windNode = audioCtx.createBufferSource();
+        windNode.buffer = buffer;
+        windNode.loop = true;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 380;
+        windGain = audioCtx.createGain();
+        windGain.gain.value = 0.045;
+        windNode.connect(filter);
+        filter.connect(windGain);
+        windGain.connect(audioCtx.destination);
+        windNode.start();
+      });
+    } else if (windNode) {
+      windNode.stop();
+      windNode.disconnect();
+      windNode = null;
+    }
+  }
+
+  // --- Resize Canvas ---
+  function resize() {
+    canvas.width = container.clientWidth;
+    canvas.height = container.clientHeight;
+  }
+  window.addEventListener('resize', resize);
+  img.addEventListener('load', resize);
+  resize();
+
+  // --- Fireworks Spawner ---
+  function spawnFirework(nx, ny) {
+    const colors = ['#ff6b9d', '#ffd166', '#64dfdf', '#c77dff', '#ff9f1c', '#ffffff'];
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    const sparks = Array.from({ length: 42 }, () => {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 0.002 + Math.random() * 0.006;
+      return { x: nx, y: ny, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, alpha: 1, color };
+    });
+    fireworks.push(sparks);
+    playFireworkPop();
+  }
+
+  // --- Canvas Interactions ---
+  canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width;
+    const ny = (e.clientY - rect.top) / rect.height;
+
+    if (Math.hypot(nx - church.x, ny - church.y) < church.r) {
+      playChurchBell();
+      ripples.push({ x: church.x, y: church.y - 0.04, r: 0.01, alpha: 0.9 });
+      showToast('🔔 The village church bell chimes!');
+      return;
+    }
+
+    for (const h of houses) {
+      if (Math.hypot(nx - h.x, ny - h.y) < 0.045) {
+        h.on = !h.on;
+        if (!state.windowsOn && h.on) {
+          state.windowsOn = true;
+          document.getElementById('btn-windows').classList.add('active');
+        }
+        return;
+      }
+    }
+
+    if (ny < 0.48) {
+      spawnFirework(nx, ny);
+    }
+  });
+
+  // --- Unified UI Event Handling (Event Delegation) ---
+  controls.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+
+    // Time of Day
+    if (btn.dataset.time) {
+      controls.querySelectorAll('[data-time]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.time = btn.dataset.time;
+      container.className = `mode-${state.time}`;
+      if (state.time === 'night' && !state.windowsOn) {
+        state.windowsOn = true;
+        document.getElementById('btn-windows').classList.add('active');
+      }
+      return;
+    }
+
+    // Snowfall
+    if (btn.dataset.snow !== undefined) {
+      controls.querySelectorAll('[data-snow]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.snowLevel = Number(btn.dataset.snow);
+      return;
+    }
+
+    // Visual Toggles
+    if (btn.dataset.toggle) {
+      const key = btn.dataset.toggle;
+      state[key] = !state[key];
+      btn.classList.toggle('active', state[key]);
+      return;
+    }
+
+    // Actions & Audio
+    if (btn.dataset.action === 'santa') {
+      santa = { x: -0.1, y: 0.14 + Math.random() * 0.1, vx: 0.0032 };
+      showToast('🎅 Ho ho ho! Santa is flying over the mountains!');
+    } else if (btn.dataset.action === 'music') {
+      toggleMusic();
+    } else if (btn.dataset.action === 'wind') {
+      toggleWind();
+    }
+  });
+
+  panelBtn.addEventListener('click', () => {
+    const isHidden = controls.classList.toggle('hidden');
+    panelBtn.textContent = isHidden ? '🎀 Show Controls' : '🎀 Hide Controls';
+  });
+
+  // --- Main Render Loop ---
+  let tick = 0;
+
+  function render() {
+    tick++;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    if (state.time === 'night') {
+      for (const s of stars) {
+        const a = 0.3 + 0.7 * Math.abs(Math.sin(tick * s.speed + s.phase));
+        ctx.fillStyle = `rgba(255, 250, 235, ${a})`;
+        ctx.beginPath();
+        ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (state.auroraOn) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let band = 0; band < 3; band++) {
+          const grad = ctx.createLinearGradient(0, 0, w, h * 0.35);
+          grad.addColorStop(0, 'rgba(0, 255, 170, 0)');
+          grad.addColorStop(0.35, `rgba(60, 255, 180, ${0.14 + band * 0.03})`);
+          grad.addColorStop(0.65, `rgba(140, 100, 255, ${0.12 + band * 0.02})`);
+          grad.addColorStop(1, 'rgba(0, 200, 255, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          for (let x = 0; x <= w; x += 24) {
+            const wave = Math.sin(x * 0.006 + tick * 0.015 + band * 1.4) * 28;
+            ctx.lineTo(x, h * (0.14 + band * 0.05) + wave);
+          }
+          ctx.lineTo(w, 0);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    if (santa) {
+      santa.x += santa.vx;
+      const sx = santa.x * w;
+      const sy = (santa.y + Math.sin(tick * 0.06) * 0.012) * h;
+      ctx.save();
+      ctx.fillStyle = state.time === 'night' ? '#ffe8a3' : '#2c1e26';
+      ctx.font = `${Math.max(16, w * 0.026)}px serif`;
+      ctx.fillText('🦌🦌🛷🎅', sx, sy);
+      ctx.restore();
+      if (santa.x > 1.15) santa = null;
+    }
+
+    if (state.skatersOn) {
+      for (const sk of skaters) {
+        sk.angle += sk.speed;
+        const x = (sk.cx + Math.cos(sk.angle) * sk.rx) * w;
+        const y = (sk.cy + Math.sin(sk.angle) * sk.ry) * h;
+        ctx.fillStyle = sk.color;
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(2, w * 0.0025), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#222';
+        ctx.fillRect(x - 1, y + 2, 2, 4);
+      }
+    }
+
+    if (state.windowsOn) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const baseAlpha = state.time === 'night' ? 0.85 : state.time === 'sunset' ? 0.55 : 0.2;
+      const flicker = 0.92 + Math.sin(tick * 0.14) * 0.08;
+
+      const drawGlow = (wx, wy, rad) => {
+        const g = ctx.createRadialGradient(wx * w, wy * h, 1, wx * w, wy * h, rad);
+        g.addColorStop(0, `rgba(255, 230, 140, ${baseAlpha * flicker})`);
+        g.addColorStop(0.5, `rgba(255, 165, 60, ${baseAlpha * 0.45})`);
+        g.addColorStop(1, 'rgba(255, 120, 20, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(wx * w, wy * h, rad, 0, Math.PI * 2);
+        ctx.fill();
+      };
+
+      const rad = Math.max(10, w * 0.018);
+      for (const house of houses) {
+        if (!house.on) continue;
+        for (const [wx, wy] of house.windows) drawGlow(wx, wy, rad);
+      }
+      for (const [wx, wy] of church.windows) drawGlow(wx, wy, rad * 1.15);
+      ctx.restore();
+    }
+
+    if (state.xmasLights) {
+      const palette = ['#ff4d6d', '#ffd166', '#4cc9f0', '#80ed99', '#fff3b0'];
+      ctx.save();
+      for (let sIdx = 0; sIdx < lightStrings.length; sIdx++) {
+        const pts = lightStrings[sIdx];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [x1, y1] = pts[i];
+          const [x2, y2] = pts[i + 1];
+          const bulbs = 7;
+          for (let b = 0; b <= bulbs; b++) {
+            const t = b / bulbs;
+            const bx = (x1 + (x2 - x1) * t) * w;
+            const by = (y1 + (y2 - y1) * t) * h;
+            const color = palette[(b + sIdx) % palette.length];
+            const twinkle = 0.55 + 0.45 * Math.sin(tick * 0.1 + b * 1.7 + sIdx);
+
+            ctx.fillStyle = color;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 8 * twinkle;
+            ctx.beginPath();
+            ctx.arc(bx, by, Math.max(1.8, w * 0.0022), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    if (state.smokeOn) {
+      if (tick % 14 === 0) {
+        const [cx, cy] = chimneys[Math.floor(Math.random() * chimneys.length)];
+        smokePuffs.push({
+          x: cx, y: cy,
+          vx: 0.00018 + Math.random() * 0.00025,
+          vy: -0.00045 - Math.random() * 0.00025,
+          r: 3 + Math.random() * 3,
+          alpha: 0.42
+        });
+      }
+      for (let i = smokePuffs.length - 1; i >= 0; i--) {
+        const p = smokePuffs[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.r += 0.12;
+        p.alpha -= 0.0032;
+        if (p.alpha <= 0) { smokePuffs.splice(i, 1); continue; }
+        ctx.fillStyle = `rgba(240, 244, 255, ${p.alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.r += 0.003;
+      rp.alpha -= 0.018;
+      if (rp.alpha <= 0) { ripples.splice(i, 1); continue; }
+      ctx.strokeStyle = `rgba(255, 232, 163, ${rp.alpha})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(rp.x * w, rp.y * h, rp.r * w, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    for (let i = fireworks.length - 1; i >= 0; i--) {
+      const sparks = fireworks[i];
+      let alive = false;
+      for (const sp of sparks) {
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.vy += 0.00009;
+        sp.alpha -= 0.016;
+        if (sp.alpha > 0) {
+          alive = true;
+          ctx.fillStyle = sp.color;
+          ctx.globalAlpha = sp.alpha;
+          ctx.beginPath();
+          ctx.arc(sp.x * w, sp.y * h, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      if (!alive) fireworks.splice(i, 1);
+    }
+
+    if (state.snowLevel > 0) {
+      const count = state.snowLevel === 1 ? 100 : state.snowLevel === 2 ? 220 : 320;
+      const speedMult = state.snowLevel === 1 ? 0.65 : state.snowLevel === 2 ? 1.15 : 1.9;
+      const windX = state.snowLevel === 3 ? 0.0035 : 0.0004;
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+      for (let i = 0; i < count; i++) {
+        const f = snowflakes[i];
+        f.y += (0.0014 + f.z * 0.0022) * speedMult;
+        f.x += windX * f.z + Math.sin(tick * 0.02 + f.drift) * 0.0006;
+
+        if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
+        if (f.x > 1.02) f.x = -0.02;
+        if (f.x < -0.02) f.x = 1.02;
+
+        ctx.beginPath();
+        ctx.arc(f.x * w, f.y * h, 0.8 + f.z * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    requestAnimationFrame(render);
+  }
+  render();
+})();
+</script>
+</body>
+</html>
