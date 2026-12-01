@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pinball Math & Music Box</title>
+<style>
+  :root {
+    --bg: #1a0712;
+    --panel: rgba(255, 255, 255, 0.04);
+    --border: rgba(255, 255, 255, 0.1);
+    --text: #f3e6ee;
+    --muted: #a68b9b;
+    --accent: #ff5ca8;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    height: 100vh;
+    display: flex;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* Minimalist Sidebar */
+  aside {
+    width: 276px;
+    background: rgba(12, 4, 9, 0.76);
+    backdrop-filter: blur(10px);
+    border-right: 1px solid var(--border);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+    z-index: 10;
+  }
+
+  h1 {
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+
+  .hint {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.4;
+    margin-top: -6px;
+  }
+
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+
+  .control {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .control.hidden { display: none; }
+  .control.dimmed { opacity: 0.35; pointer-events: none; }
+
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .control-row span.val {
+    color: var(--text);
+    font-family: monospace;
+    font-size: 11px;
+  }
+
+  /* Buttons */
+  .btn-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  button {
+    flex: 1;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 8px;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+
+  button:hover { background: rgba(255, 255, 255, 0.1); }
+
+  button.primary {
+    background: var(--accent);
+    color: #16050e;
+    border-color: transparent;
+    font-weight: 600;
+  }
+
+  button.primary:hover { filter: brightness(1.1); }
+
+  button.stop-active {
+    background: rgba(255, 80, 100, 0.22);
+    border-color: #ff5064;
+    color: #fff;
+  }
+
+  button.active {
+    background: rgba(255, 92, 168, 0.22);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  /* Inputs */
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    height: 4px;
+    cursor: pointer;
+  }
+
+  select {
+    width: 100%;
+    background: #14060e;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  /* Minimal Toggle Switch */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .toggle-row input[type="checkbox"] {
+    appearance: none;
+    width: 32px;
+    height: 18px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 99px;
+    position: relative;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .toggle-row input[type="checkbox"]::after {
+    content: "";
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    top: 3px;
+    left: 3px;
+    transition: transform 0.2s;
+  }
+
+  .toggle-row input[type="checkbox"]:checked { background: var(--accent); }
+  .toggle-row input[type="checkbox"]:checked::after { transform: translateX(14px); }
+
+  /* Color Pickers */
+  .color-row { display: flex; gap: 8px; }
+
+  .color-chip {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  input[type="color"] {
+    appearance: none;
+    border: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    background: none;
+    cursor: pointer;
+  }
+  input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type="color"]::-webkit-color-swatch { border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; }
+
+  /* Stage & Overlays */
+  main {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  canvas#stage {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  /* Math Inspector HUD */
+  #mathHud {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    background: rgba(12, 4, 9, 0.68);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-family: monospace;
+    font-size: 11px;
+    line-height: 1.6;
+    color: #e6d5df;
+    pointer-events: none;
+    min-width: 240px;
+    transition: opacity 0.2s;
+  }
+
+  #mathHud.hidden { opacity: 0; }
+  #mathHud .hud-title { color: var(--accent); font-weight: bold; margin-bottom: 4px; font-size: 10px; letter-spacing: 0.1em; }
+
+  /* Mini Oscilloscope */
+  #scopeWrap {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    background: rgba(12, 4, 9, 0.68);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+
+  #scopeWrap.hidden { opacity: 0; }
+  canvas#scope { display: block; border-radius: 4px; }
+
+  /* Bottom Freeze Hint */
+  #bottomHint {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    background: rgba(12, 4, 9, 0.62);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 11px;
+    color: var(--muted);
+    pointer-events: none;
+    transition: all 0.2s;
+  }
+
+  #bottomHint.frozen {
+    color: #fff;
+    border-color: var(--accent);
+    background: rgba(255, 92, 168, 0.18);
+  }
+</style>
+</head>
+<body>
+
+<aside>
+  <h1>Pinball Synth</h1>
+  <p class="hint">Left-click & drag to draw musical ramps. Short = high, long = low.</p>
+
+  <!-- Start / Stop & Ramp Actions -->
+  <div class="btn-row">
+    <button id="startBtn" class="primary">▶ Start</button>
+    <button id="stopBtn">■ Stop</button>
+  </div>
+  <div class="btn-row">
+    <button id="undoBtn">Undo Ramp</button>
+    <button id="clearBtn">Clear All</button>
+  </div>
+
+  <!-- Ball Controls -->
+  <div class="section">
+    <div class="control">
+      <div class="control-row"><span>Balls</span></div>
+      <div class="btn-row" id="ballCountGroup">
+        <button data-count="1" class="active">1x</button>
+        <button data-count="2">2x</button>
+        <button data-count="3">3x</button>
+      </div>
+    </div>
+
+    <div class="control dimmed" id="spacingControl">
+      <div class="control-row"><span>Ball Distance</span><span class="val" id="spaceVal">140px</span></div>
+      <input type="range" id="ballSpacing" min="20" max="340" step="5" value="140">
+    </div>
+
+    <div class="control" id="sizeCtrl1">
+      <div class="control-row"><span>Ball 1 Size</span><span class="val" id="sizeVal1">7px</span></div>
+      <input type="range" id="ballSize1" min="4" max="18" step="1" value="7">
+    </div>
+
+    <div class="control hidden" id="sizeCtrl2">
+      <div class="control-row"><span>Ball 2 Size</span><span class="val" id="sizeVal2">7px</span></div>
+      <input type="range" id="ballSize2" min="4" max="18" step="1" value="7">
+    </div>
+
+    <div class="control hidden" id="sizeCtrl3">
+      <div class="control-row"><span>Ball 3 Size</span><span class="val" id="sizeVal3">7px</span></div>
+      <input type="range" id="ballSize3" min="4" max="18" step="1" value="7">
+    </div>
+
+    <div class="control">
+      <div class="control-row"><span>Gravity (Speed)</span><span class="val" id="gravVal">0.16</span></div>
+      <input type="range" id="gravity" min="0.03" max="0.45" step="0.01" value="0.16">
+    </div>
+
+    <div class="control">
+      <div class="control-row"><span>Bounciness</span><span class="val" id="bounceVal">0.88</span></div>
+      <input type="range" id="bounce" min="0.50" max="1.05" step="0.01" value="0.88">
+    </div>
+  </div>
+
+  <!-- Sound & Ramp Controls -->
+  <div class="section">
+    <div class="control">
+      <div class="control-row"><span>Instrument / Sound</span></div>
+      <select id="soundType">
+        <optgroup label="Instruments">
+          <option value="guitar" selected>Guitar (Plucked)</option>
+          <option value="flute">Flute (Airy)</option>
+          <option value="trumpet">Trumpet (Brass)</option>
+          <option value="violin">Violin (Bowed)</option>
+          <option value="drums">Drums (Kick / Tom / Snare)</option>
+        </optgroup>
+        <optgroup label="Raw Waveforms">
+          <option value="sine">Sine (Pure Chime)</option>
+          <option value="triangle">Triangle (Marimba)</option>
+          <option value="sawtooth">Sawtooth (Synth)</option>
+          <option value="square">Square (8-Bit)</option>
+        </optgroup>
+      </select>
+    </div>
+
+    <div class="control">
+      <div class="control-row"><span>Musical Scale</span></div>
+      <select id="scaleType">
+        <option value="pentatonic">Pentatonic (Harmonious)</option>
+        <option value="major">Major (Bright)</option>
+        <option value="minor">Minor (Moody)</option>
+        <option value="harmonic">Harmonic Series (1x, 2x, 3x…)</option>
+      </select>
+    </div>
+
+    <div class="control">
+      <div class="control-row"><span>Ramp Thickness</span><span class="val" id="thickVal">4px</span></div>
+      <input type="range" id="thickness" min="2" max="16" step="1" value="4">
+    </div>
+
+    <label class="toggle-row">
+      <span>Velocity → Volume</span>
+      <input type="checkbox" id="velVol" checked>
+    </label>
+  </div>
+
+  <!-- Math & Theme -->
+  <div class="section">
+    <label class="toggle-row">
+      <span>Show Math</span>
+      <input type="checkbox" id="showMath" checked>
+    </label>
+
+    <label class="toggle-row">
+      <span>Mini Oscilloscope</span>
+      <input type="checkbox" id="showScope" checked>
+    </label>
+
+    <div class="color-row">
+      <label class="color-chip">
+        <span>BG</span>
+        <input type="color" id="bgColor" value="#1a0712">
+      </label>
+      <label class="color-chip">
+        <span>Ramp</span>
+        <input type="color" id="rampColor" value="#ff5ca8">
+      </label>
+    </div>
+  </div>
+</aside>
+
+<main>
+  <canvas id="stage"></canvas>
+
+  <div id="mathHud">
+    <div class="hud-title">LIVE MATH INSPECTOR</div>
+    <div id="hudLine1">Press Start to drop balls…</div>
+    <div id="hudLine2">f = 440 × 2^((n - 69) / 12)</div>
+    <div id="hudLine3">Velocity → Volume: --</div>
+  </div>
+
+  <div id="bottomHint">Right-click anywhere on the canvas to freeze / unfreeze balls</div>
+
+  <div id="scopeWrap">
+    <canvas id="scope" width="160" height="54"></canvas>
+  </div>
+</main>
+
+<script>
+// --- DOM & State ---
+const stage = document.getElementById('stage');
+const ctx = stage.getContext('2d');
+const scopeCanvas = document.getElementById('scope');
+const scopeCtx = scopeCanvas.getContext('2d');
+const bottomHint = document.getElementById('bottomHint');
+
+const state = {
+  running: false,
+  frozen: false,
+  ballCount: 1,
+  ballSpacing: 140,
+  ballSizes: [7, 7, 7],
+  gravity: 0.16,
+  bounce: 0.88,
+  soundType: 'guitar',
+  scaleType: 'pentatonic',
+  thickness: 4,
+  velVol: true,
+  showMath: true,
+  showScope: true,
+  bgColor: '#1a0712',
+  rampColor: '#ff5ca8'
+};
+
+const SCALES = {
+  pentatonic: [48, 50, 52, 55, 57, 60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84],
+  major:      [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74],
+  minor:      [48, 50, 51, 53, 55, 56, 58, 60, 62, 63, 65, 67, 68, 70, 72, 74],
+  harmonic:   [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+};
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+function midiToName(midi) {
+  return NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
+}
+
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+// --- Web Audio API & Instrument Synthesis ---
+let audioCtx = null;
+let analyser = null;
+let masterGain = null;
+let noiseBuffer = null;
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = audioCtx.createDynamicsCompressor();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.72;
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+
+    masterGain.connect(comp);
+    comp.connect(analyser);
+    analyser.connect(audioCtx.destination);
+
+    // Pre-generate 1 second of white noise for drums & flute breath
+    const bufSize = audioCtx.sampleRate;
+    noiseBuffer = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const out = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) out[i] = Math.random() * 2 - 1;
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function getPitchFromLength(len) {
+  const minL = 30, maxL = 380;
+  const clamped = Math.max(minL, Math.min(maxL, len));
+  const ratio = 1 - (clamped - minL) / (maxL - minL);
+  const scale = SCALES[state.scaleType];
+  const idx = Math.min(scale.length - 1, Math.floor(ratio * scale.length));
+
+  if (state.scaleType === 'harmonic') {
+    const h = scale[idx];
+    const freq = 110 * h;
+    return { freq, ratio, label: `H${h} (${freq.toFixed(0)}Hz)`, formula: `110 × ${h} = ${freq.toFixed(1)} Hz`, midi: null, harmonic: h };
+  } else {
+    const midi = scale[idx];
+    const freq = 440 * Math.pow(2, (midi - 69) / 12);
+    return { freq, ratio, label: midiToName(midi), formula: `440 × 2^((${midi} - 69)/12) = ${freq.toFixed(1)} Hz`, midi, harmonic: null };
+  }
+}
+
+function playNote(len, speed, thickness) {
+  initAudio();
+  const pitch = getPitchFromLength(len);
+  const now = audioCtx.currentTime;
+  const vol = state.velVol ? Math.min(0.55, Math.max(0.08, speed / 14)) : 0.32;
+  const decay = 0.28 + (thickness / 16) * 0.85;
+  const type = state.soundType;
+
+  if (type === 'guitar') {
+    // Plucked string: Sawtooth + lowpass filter sweep
+    const osc = audioCtx.createOscillator();
+    const filter = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(pitch.freq, now);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(8000, pitch.freq * 7), now);
+    filter.frequency.exponentialRampToValueAtTime(pitch.freq * 1.1, now + decay * 0.6);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + decay);
+    osc.connect(filter); filter.connect(gain); gain.connect(masterGain);
+    osc.start(now); osc.stop(now + decay + 0.02);
+
+  } else if (type === 'flute') {
+    // Airy sine + gentle vibrato + soft breath attack
+    const osc = audioCtx.createOscillator();
+    const lfo = audioCtx.createOscillator();
+    const lfoGain = audioCtx.createGain();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(pitch.freq, now);
+    lfo.frequency.setValueAtTime(5.2, now);
+    lfoGain.gain.setValueAtTime(3.5, now);
+    lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+
+    const dur = decay + 0.2;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol * 0.85, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    osc.connect(gain); gain.connect(masterGain);
+    osc.start(now); lfo.start(now);
+    osc.stop(now + dur + 0.02); lfo.stop(now + dur + 0.02);
+
+    // Subtle breath puff
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = noiseBuffer;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = pitch.freq * 2; bp.Q.value = 2;
+    const ng = audioCtx.createGain();
+    ng.gain.setValueAtTime(0.001, now);
+    ng.gain.linearRampToValueAtTime(vol * 0.14, now + 0.03);
+    ng.gain.exponentialRampToValueAtTime(0.0008, now + 0.12);
+    noise.connect(bp); bp.connect(ng); ng.connect(masterGain);
+    noise.start(now); noise.stop(now + 0.14);
+
+  } else if (type === 'trumpet') {
+    // Brass: Sawtooth with resonant filter swell
+    const osc = audioCtx.createOscillator();
+    const filter = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(pitch.freq, now);
+    filter.type = 'lowpass';
+    filter.Q.value = 3.5;
+    filter.frequency.setValueAtTime(pitch.freq * 0.8, now);
+    filter.frequency.linearRampToValueAtTime(Math.min(6000, pitch.freq * 5.5), now + 0.05);
+    filter.frequency.exponentialRampToValueAtTime(pitch.freq * 2.2, now + decay);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol * 0.8, now + 0.035);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + decay);
+    osc.connect(filter); filter.connect(gain); gain.connect(masterGain);
+    osc.start(now); osc.stop(now + decay + 0.02);
+
+  } else if (type === 'violin') {
+    // Bowed string: Sawtooth + warm filter + vibrato + slower attack
+    const osc = audioCtx.createOscillator();
+    const lfo = audioCtx.createOscillator();
+    const lfoGain = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(pitch.freq, now);
+    lfo.frequency.setValueAtTime(5.8, now);
+    lfoGain.gain.setValueAtTime(5.0, now);
+    lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2400, now);
+
+    const dur = decay + 0.35;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol * 0.7, now + 0.11);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    osc.connect(filter); filter.connect(gain); gain.connect(masterGain);
+    osc.start(now); lfo.start(now);
+    osc.stop(now + dur + 0.02); lfo.stop(now + dur + 0.02);
+
+  } else if (type === 'drums') {
+    // Length maps to drum type: long = Kick/Tom, short = Snare/Hi-Hat
+    if (pitch.ratio < 0.55) {
+      // Kick / Tom
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const baseF = 55 + pitch.ratio * 160;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseF * 2.6, now);
+      osc.frequency.exponentialRampToValueAtTime(baseF * 0.65, now + 0.12);
+      gain.gain.setValueAtTime(vol * 1.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.connect(gain); gain.connect(masterGain);
+      osc.start(now); osc.stop(now + 0.3);
+    } else {
+      // Snare / Hi-Hat
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = noiseBuffer;
+      const filt = audioCtx.createBiquadFilter();
+      filt.type = pitch.ratio > 0.8 ? 'highpass' : 'bandpass';
+      filt.frequency.value = pitch.ratio > 0.8 ? 5000 : 1800;
+      const gain = audioCtx.createGain();
+      const dur = pitch.ratio > 0.8 ? 0.08 : 0.18;
+      gain.gain.setValueAtTime(vol * 0.9, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      noise.connect(filt); filt.connect(gain); gain.connect(masterGain);
+      noise.start(now); noise.stop(now + dur + 0.02);
+    }
+
+  } else {
+    // Raw Waveforms (sine, triangle, sawtooth, square)
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(pitch.freq, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + decay);
+    osc.connect(gain); gain.connect(masterGain);
+    osc.start(now); osc.stop(now + decay + 0.02);
+  }
+
+  // Update Math HUD
+  if (state.showMath) {
+    document.getElementById('hudLine1').textContent =
+      `Length (${Math.round(len)}px) → ${pitch.midi ? 'MIDI ' + pitch.midi + ' (' + pitch.label + ')' : 'Harmonic ' + pitch.harmonic}`;
+    document.getElementById('hudLine2').textContent = pitch.formula;
+    document.getElementById('hudLine3').textContent =
+      `Speed (${speed.toFixed(1)}) → Vol (${Math.round((vol / 0.55) * 100)}%) | ${type.toUpperCase()}`;
+  }
+
+  return pitch;
+}
+
+// --- Physics & Drawing Entities ---
+const lines = [];
+const balls = [];
+const popups = [];
+const vectors = [];
+let drawing = null;
+
+function resize() {
+  stage.width = stage.parentElement.clientWidth;
+  stage.height = stage.parentElement.clientHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+
+
+function getSpawners() {
+  const cx = stage.width * 0.5;
+  const s = state.ballSpacing;
+  if (state.ballCount === 1) return [{ x: cx, r: state.ballSizes[0] }];
+  if (state.ballCount === 2) return [
+    { x: cx - s / 2, r: state.ballSizes[0] },
+    { x: cx + s / 2, r: state.ballSizes[1] }
+  ];
+  return [
+    { x: cx - s, r: state.ballSizes[0] },
+    { x: cx,     r: state.ballSizes[1] },
+    { x: cx + s, r: state.ballSizes[2] }
+  ];
+}
+
+function spawnBalls() {
+  getSpawners().forEach(sp => {
+    balls.push({ x: sp.x + (Math.random() - 0.5) * 3, y: 24, vx: 0, vy: 0, r: sp.r });
+  });
+}
+
+setInterval(() => {
+  if (state.running && !state.frozen && balls.length < 21) spawnBalls();
+}, 2100);
+
+// --- Pointer Events (Left-click draw, Right-click freeze) ---
+stage.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  state.frozen = !state.frozen;
+  bottomHint.classList.toggle('frozen', state.frozen);
+  bottomHint.textContent = state.frozen
+    ? 'FROZEN — Right-click anywhere on the canvas to resume'
+    : 'Right-click anywhere on the canvas to freeze / unfreeze balls';
+});
+
+stage.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return; // Left click only for drawing
+  initAudio();
+  const r = stage.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  drawing = { x1: x, y1: y, x2: x, y2: y, thick: state.thickness, flash: 0 };
+});
+
+stage.addEventListener('pointermove', e => {
+  if (!drawing) return;
+  const r = stage.getBoundingClientRect();
+  drawing.x2 = e.clientX - r.left;
+  drawing.y2 = e.clientY - r.top;
+});
+
+window.addEventListener('pointerup', () => {
+  if (drawing && Math.hypot(drawing.x2 - drawing.x1, drawing.y2 - drawing.y1) > 18) {
+    lines.push(drawing);
+  }
+  drawing = null;
+});
+
+// --- UI Bindings ---
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+
+startBtn.onclick = () => {
+  initAudio();
+  state.running = true;
+  state.frozen = false;
+  bottomHint.classList.remove('frozen');
+  bottomHint.textContent = 'Right-click anywhere on the canvas to freeze / unfreeze balls';
+  startBtn.classList.add('primary');
+  stopBtn.classList.remove('stop-active');
+  spawnBalls();
+};
+
+stopBtn.onclick = () => {
+  state.running = false;
+  startBtn.classList.remove('primary');
+  stopBtn.classList.add('stop-active');
+};
+
+document.getElementById('undoBtn').onclick = () => lines.pop();
+document.getElementById('clearBtn').onclick = () => { lines.length = 0; balls.length = 0; };
+
+function updateBallUI() {
+  document.getElementById('spacingControl').classList.toggle('dimmed', state.ballCount === 1);
+  document.getElementById('sizeCtrl2').classList.toggle('hidden', state.ballCount < 2);
+  document.getElementById('sizeCtrl3').classList.toggle('hidden', state.ballCount < 3);
+}
+
+document.querySelectorAll('#ballCountGroup button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#ballCountGroup button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.ballCount = +btn.dataset.count;
+    updateBallUI();
+  };
+});
+
+document.getElementById('ballSpacing').oninput = e => {
+  state.ballSpacing = +e.target.value;
+  document.getElementById('spaceVal').textContent = state.ballSpacing + 'px';
+};
+
+[1, 2, 3].forEach(n => {
+  document.getElementById(`ballSize${n}`).oninput = e => {
+    state.ballSizes[n - 1] = +e.target.value;
+    document.getElementById(`sizeVal${n}`).textContent = e.target.value + 'px';
+  };
+});
+
+document.getElementById('gravity').oninput = e => {
+  state.gravity = +e.target.value;
+  document.getElementById('gravVal').textContent = state.gravity.toFixed(2);
+};
+document.getElementById('bounce').oninput = e => {
+  state.bounce = +e.target.value;
+  document.getElementById('bounceVal').textContent = state.bounce.toFixed(2);
+};
+document.getElementById('soundType').onchange = e => state.soundType = e.target.value;
+document.getElementById('scaleType').onchange = e => state.scaleType = e.target.value;
+document.getElementById('thickness').oninput = e => {
+  state.thickness = +e.target.value;
+  document.getElementById('thickVal').textContent = state.thickness + 'px';
+};
+document.getElementById('velVol').onchange = e => state.velVol = e.target.checked;
+document.getElementById('showMath').onchange = e => {
+  state.showMath = e.target.checked;
+  document.getElementById('mathHud').classList.toggle('hidden', !state.showMath);
+};
+document.getElementById('showScope').onchange = e => {
+  state.showScope = e.target.checked;
+  document.getElementById('scopeWrap').classList.toggle('hidden', !state.showScope);
+};
+document.getElementById('bgColor').oninput = e => {
+  state.bgColor = e.target.value;
+  document.documentElement.style.setProperty('--bg', state.bgColor);
+};
+document.getElementById('rampColor').oninput = e => {
+  state.rampColor = e.target.value;
+  document.documentElement.style.setProperty('--accent', state.rampColor);
+};
+
+// --- Main Loop ---
+function drawScope() {
+  if (!state.showScope) return;
+  const w = scopeCanvas.width, h = scopeCanvas.height;
+  scopeCtx.clearRect(0, 0, w, h);
+
+  scopeCtx.strokeStyle = state.rampColor;
+  scopeCtx.lineWidth = 1.5;
+  scopeCtx.beginPath();
+
+  if (!analyser) {
+    scopeCtx.moveTo(0, h / 2);
+    scopeCtx.lineTo(w, h / 2);
+    scopeCtx.stroke();
+    return;
+  }
+
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteTimeDomainData(data);
+  const step = w / data.length;
+  for (let i = 0; i < data.length; i++) {
+    const y = (data[i] / 128.0) * (h / 2);
+    i === 0 ? scopeCtx.moveTo(0, y) : scopeCtx.lineTo(i * step, y);
+  }
+  scopeCtx.stroke();
+}
+
+function loop() {
+  const [r, g, b] = hexToRgb(state.bgColor);
+  ctx.fillStyle = state.frozen ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, 0.35)`;
+  ctx.fillRect(0, 0, stage.width, stage.height);
+
+  // Draw spawners (sized proportionally to each ball's chosen size)
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  getSpawners().forEach(sp => {
+    ctx.beginPath();
+    ctx.arc(sp.x, 20, Math.max(3, sp.r * 0.45), 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Draw ramps
+  const allLines = drawing ? [...lines, drawing] : lines;
+  ctx.lineCap = 'round';
+  for (const l of allLines) {
+    ctx.strokeStyle = l.flash > 0 ? '#ffffff' : state.rampColor;
+    ctx.lineWidth = l.flash > 0 ? l.thick + 2 : l.thick;
+    ctx.beginPath();
+    ctx.moveTo(l.x1, l.y1);
+    ctx.lineTo(l.x2, l.y2);
+    ctx.stroke();
+    if (!state.frozen && l.flash > 0) l.flash--;
+  }
+
+  // Live drawing math label
+  if (drawing && state.showMath) {
+    const len = Math.hypot(drawing.x2 - drawing.x1, drawing.y2 - drawing.y1);
+    if (len > 15) {
+      const pitch = getPitchFromLength(len);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '11px monospace';
+      ctx.fillText(`L: ${Math.round(len)}px → ${pitch.label}`, drawing.x2 + 10, drawing.y2 - 10);
+    }
+  }
+
+  // Update & draw balls
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const ball = balls[i];
+
+    if (!state.frozen) {
+      ball.vy += state.gravity;
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+
+      for (const l of lines) {
+        const dx = l.x2 - l.x1, dy = l.y2 - l.y1;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq === 0) continue;
+
+        let t = ((ball.x - l.x1) * dx + (ball.y - l.y1) * dy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        const cx = l.x1 + t * dx, cy = l.y1 + t * dy;
+        const dist = Math.hypot(ball.x - cx, ball.y - cy);
+        const minDist = ball.r + l.thick / 2;
+
+        if (dist < minDist && dist > 0.001) {
+          const nx = (ball.x - cx) / dist, ny = (ball.y - cy) / dist;
+          const dot = ball.vx * nx + ball.vy * ny;
+
+          if (dot < 0) {
+            const speed = Math.hypot(ball.vx, ball.vy);
+            ball.vx = (ball.vx - 2 * dot * nx) * state.bounce;
+            ball.vy = (ball.vy - 2 * dot * ny) * state.bounce;
+
+            const newSpeed = Math.hypot(ball.vx, ball.vy);
+            if (newSpeed > 18) {
+              ball.vx = (ball.vx / newSpeed) * 18;
+              ball.vy = (ball.vy / newSpeed) * 18;
+            }
+
+            ball.x = cx + nx * (minDist + 0.5);
+            ball.y = cy + ny * (minDist + 0.5);
+            l.flash = 10;
+
+            const pitch = playNote(Math.sqrt(lenSq), speed, l.thick);
+
+            if (state.showMath) {
+              popups.push({ x: cx, y: cy - 10, text: `${pitch.freq.toFixed(0)} Hz`, life: 36 });
+              vectors.push({ x: cx, y: cy, dx: ball.vx * 5, dy: ball.vy * 5, life: 22 });
+            }
+          }
+        }
+      }
+    }
+
+    ctx.fillStyle = state.frozen ? '#ffd1e8' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!state.frozen && (ball.y > stage.height + 60 || ball.x < -60 || ball.x > stage.width + 60)) {
+      balls.splice(i, 1);
+    }
+  }
+
+  // Reflection vectors
+  for (let i = vectors.length - 1; i >= 0; i--) {
+    const v = vectors[i];
+    ctx.strokeStyle = `rgba(255, 255, 255, ${v.life / 22 * 0.7})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(v.x, v.y);
+    ctx.lineTo(v.x + v.dx, v.y + v.dy);
+    ctx.stroke();
+    if (!state.frozen) v.life--;
+    if (v.life <= 0) vectors.splice(i, 1);
+  }
+
+  // Floating Hz popups
+  ctx.font = '11px monospace';
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const p = popups[i];
+    ctx.fillStyle = `rgba(255, 255, 255, ${p.life / 36})`;
+    ctx.fillText(p.text, p.x + 6, p.y);
+    if (!state.frozen) {
+      p.y -= 0.7;
+      p.life--;
+    }
+    if (p.life <= 0) popups.splice(i, 1);
+  }
+
+  drawScope();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
