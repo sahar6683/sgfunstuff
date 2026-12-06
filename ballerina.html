@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Golden Ballerina</title>
+<style>
+  html,body{margin:0;height:100%;background:#e9e1da;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  canvas{display:block;box-shadow:0 10px 40px rgba(120,90,60,.25)}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+
+/* ---------- renderer, 1:1 canvas ---------- */
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30,1,0.1,50);
+camera.position.set(0,1.8,9.6);
+camera.lookAt(0,1.75,0);
+function resize(){ const s=Math.min(innerWidth,innerHeight); renderer.setSize(s,s); }
+addEventListener('resize',resize); resize();
+
+/* ---------- pastel background ---------- */
+{
+  const c=document.createElement('canvas'); c.width=c.height=1024;
+  const g=c.getContext('2d');
+  g.fillStyle='#f1eae4'; g.fillRect(0,0,1024,1024);
+  const blob=(x,y,r,col)=>{const rg=g.createRadialGradient(x,y,0,x,y,r);
+    rg.addColorStop(0,col); rg.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle=rg; g.fillRect(0,0,1024,1024);};
+  blob(150,900,520,'rgba(247,196,205,.55)');
+  blob(230,470,300,'rgba(170,220,232,.35)');
+  blob(840,560,380,'rgba(250,214,200,.45)');
+  blob(520,300,420,'rgba(255,255,255,.6)');
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace;
+  scene.background=tex;
+}
+
+/* ---------- helpers ---------- */
+const GOLD=0xc4923a, CREAM=0xf4ece5, PINK=0xf3b5b5;
+const goldMat=new THREE.MeshBasicMaterial({color:GOLD});
+const goldBack=new THREE.MeshBasicMaterial({color:GOLD,side:THREE.BackSide});
+
+function outlined(geo,color=CREAM,th=0.011){
+  const g=new THREE.Group();
+  g.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color})));
+  const og=geo.clone(), p=og.attributes.position, n=og.attributes.normal;
+  for(let i=0;i<p.count;i++)
+    p.setXYZ(i,p.getX(i)+n.getX(i)*th,p.getY(i)+n.getY(i)*th,p.getZ(i)+n.getZ(i)*th);
+  g.add(new THREE.Mesh(og,goldBack));
+  return g;
+}
+function limb(rTop,rBot,len,color){
+  const geo=new THREE.CylinderGeometry(rTop,rBot,len,20,1);
+  geo.translate(0,-len/2,0);
+  return outlined(geo,color);
+}
+function ball(r,color){ return outlined(new THREE.SphereGeometry(r,20,14),color); }
+function tube(pts,r=0.006,closed=false,seg=80){
+  const curve=new THREE.CatmullRomCurve3(pts,closed);
+  return new THREE.Mesh(new THREE.TubeGeometry(curve,seg,r,5,closed),goldMat);
+}
+
+/* ---------- dancer ---------- */
+const root=new THREE.Group(); scene.add(root);
+const BASE=1.1;                       // faces right, like the picture
+
+// legs
+function makeLeg(side){
+  const hip=new THREE.Group(); hip.position.set(side*0.085,1.85,0);
+  hip.add(limb(0.105,0.07,0.8));
+  const knee=new THREE.Group(); knee.position.y=-0.8; hip.add(knee);
+  knee.add(ball(0.07));
+  knee.add(limb(0.068,0.045,0.75));
+  const foot=limb(0.046,0.022,0.3,0xf8dcd6); foot.position.y=-0.75; knee.add(foot);
+  [[-0.6,0.45],[-0.66,-0.45],[-0.72,0.3]].forEach(([y,tilt])=>{   // ribbons
+    const r=new THREE.Mesh(new THREE.TorusGeometry(0.052,0.006,6,24),goldMat);
+    r.position.y=y; r.rotation.set(Math.PI/2+tilt,0,0); knee.add(r);
+  });
+  root.add(hip);
+  return {hip,knee};
+}
+const supportLeg=makeLeg(1), workLeg=makeLeg(-1);
+
+// pelvis
+const pelvis=ball(0.17); pelvis.scale.set(1,0.75,0.75); pelvis.position.y=1.88; root.add(pelvis);
+
+// torso
+const torso=new THREE.Group(); torso.position.y=1.95; root.add(torso);
+{
+  const body=new THREE.Group(); body.scale.z=0.66; torso.add(body);
+  const chestGeo=new THREE.CylinderGeometry(0.17,0.118,0.5,24,1); chestGeo.translate(0,0.25,0);
+  body.add(outlined(chestGeo));
+  const sh=ball(0.17); sh.scale.y=0.45; sh.position.y=0.5; body.add(sh);
+  const bodGeo=new THREE.CylinderGeometry(0.176,0.128,0.42,24,1); bodGeo.translate(0,0.19,0);
+  body.add(outlined(bodGeo,PINK));
+  const neckGeo=new THREE.CylinderGeometry(0.048,0.055,0.26,14,1); neckGeo.translate(0,0.66,0);
+  torso.add(outlined(neckGeo));
+}
+
+// head
+const head=new THREE.Group(); head.position.y=0.74; torso.add(head);
+{
+  const skull=new THREE.Group(); skull.position.y=0.16; skull.scale.set(0.95,1.12,1); head.add(skull);
+  skull.add(ball(0.15));
+  const nose=outlined(new THREE.ConeGeometry(0.024,0.06,10),CREAM,0.007);
+  nose.rotation.x=Math.PI/2; nose.position.set(0,-0.015,0.155); skull.add(nose);
+  [-1,1].forEach(s=>{                                   // closed eyes
+    const e=new THREE.Mesh(new THREE.TorusGeometry(0.028,0.004,5,12,Math.PI),goldMat);
+    e.rotation.z=Math.PI; e.position.set(s*0.062,0.015,0.136); e.rotation.y=s*0.4; skull.add(e);
+  });
+  const R=0.158, E=new THREE.Vector3(0,0.8,-0.6).normalize();
+  for(let i=0;i<13;i++){                                // hair strands
+    const phi=-2+4*i/12;
+    const S=new THREE.Vector3(Math.sin(phi),0.38+0.1*Math.cos(phi*3),0.7*Math.cos(phi)+0.1).normalize();
+    const pts=[];
+    for(let k=0;k<=8;k++){
+      const v=S.clone().lerp(E,k/8); v.y+=0.25*Math.sin(Math.PI*k/8);
+      pts.push(v.normalize().multiplyScalar(R*1.02));
+    }
+    skull.add(tube(pts,0.005,false,24));
+  }
+  const bunC=new THREE.Vector3(0,0.2,-0.11);
+  for(let b=0;b<2;b++){                                 // bun spirals
+    const pts=[];
+    for(let i=0;i<=160;i++){
+      const u=i/160, th=0.15+u*(Math.PI-0.3), ph=u*Math.PI*2*(8+b*3), r=0.092+b*0.008;
+      const v=new THREE.Vector3(Math.sin(th)*Math.cos(ph),Math.cos(th),Math.sin(th)*Math.sin(ph)).multiplyScalar(r);
+      if(b) v.applyAxisAngle(new THREE.Vector3(1,0,0),1.3);
+      pts.push(v.add(bunC));
+    }
+    skull.add(tube(pts,0.0045,false,400));
+  }
+}
+
+// arms
+function makeArm(side){
+  const sh=new THREE.Group(); sh.position.set(side*0.185,0.5,0); torso.add(sh);
+  sh.add(ball(0.05));
+  sh.add(limb(0.046,0.037,0.42));
+  const el=new THREE.Group(); el.position.y=-0.42; sh.add(el);
+  el.add(ball(0.037));
+  el.add(limb(0.036,0.024,0.4));
+  const hand=ball(0.034); hand.scale.set(0.6,1.5,0.4); hand.position.y=-0.43; el.add(hand);
+  return {sh,el,side};
+}
+const armR=makeArm(1), armL=makeArm(-1);
+
+/* ---------- tutu ---------- */
+const tutu=new THREE.Group(); tutu.position.y=1.97; root.add(tutu);
+const petals=[];
+const baseCol=new THREE.Color(0xf6dd88);
+const tips=[0xf7c3cf,0xfbe9e4,0xf9cdbb,0xf7c3cf,0xffffff,0xa8dbe8];
+function makePetal(L,w,tipHex,curl,twist){
+  const n=26,pos=[],col=[],idx=[],up=[],lo=[],tip=new THREE.Color(tipHex),ph=Math.random()*6;
+  for(let i=0;i<=n;i++){
+    const s=i/n, x=L*s;
+    const hw=0.5*w*Math.pow(Math.sin(Math.PI*Math.pow(s,0.75)),0.9);
+    const y=-curl*x*x+Math.sin(s*5+ph)*0.03, tw=twist*s;
+    const a=new THREE.Vector3(x,y+hw*Math.sin(tw), hw*Math.cos(tw));
+    const b=new THREE.Vector3(x,y-hw*Math.sin(tw),-hw*Math.cos(tw));
+    pos.push(a.x,a.y,a.z,b.x,b.y,b.z); up.push(a); lo.push(b);
+    const c=baseCol.clone().lerp(tip,Math.min(1,s*1.7));
+    col.push(c.r,c.g,c.b,c.r,c.g,c.b);
+    if(i<n){const k=2*i; idx.push(k,k+1,k+2,k+1,k+3,k+2);}
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  geo.setIndex(idx);
+  const g=new THREE.Group();
+  g.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,
+        opacity:0.3,side:THREE.DoubleSide,depthWrite:false})));
+  g.add(tube([...up,...lo.slice(1,-1).reverse()],0.0045,true,90));
+  return g;
+}
+[[14,-0.38,1.3,0.55],[12,-0.8,1.15,0.5],[9,0.02,1.05,0.45]].forEach(([count,droop,L,w],layer)=>{
+  for(let i=0;i<count;i++){
+    const pivot=new THREE.Group();
+    pivot.rotation.y=(i/count)*Math.PI*2+layer*0.4+Math.random()*0.15;
+    const tilt=new THREE.Group(); tilt.position.x=0.1; pivot.add(tilt);
+    const tipHex = layer===2 && i%3===0 ? 0xa8dbe8 : tips[(i+layer*2)%5];
+    tilt.add(makePetal(L*(0.85+Math.random()*0.3),w*(0.8+Math.random()*0.5),tipHex,
+             0.12+Math.random()*0.15,(Math.random()-0.5)*1.6));
+    tutu.add(pivot);
+    petals.push({tilt,base:droop+(Math.random()-0.5)*0.25,ph:Math.random()*6.28,
+                 amp:0.05+Math.random()*0.05,k:layer===2?0.25:0.55});
+  }
+});
+
+/* ---------- floor line & sparkles ---------- */
+const floor=new THREE.Mesh(new THREE.BoxGeometry(14,0.008,0.008),goldMat);
+floor.position.y=-0.01; scene.add(flo
