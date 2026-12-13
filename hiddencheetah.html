@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hidden cheetah</title>
+<meta name="claude:search" content="A motion-camouflage animation: a running cheetah hidden in square confetti static, visible only while it moves. Click to pause or play, and record it as a video. An optical illusion in pink, yellow and blue.">
+<style>
+:root{box-sizing:border-box;color-scheme:light dark;--bg:#f7f2f6;--fg:#231420;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#140b13;--fg:#f4e6ef}}
+:root[data-theme=dark]{--bg:#140b13;--fg:#f4e6ef}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;text-align:center;padding:12px}
+canvas{width:min(100%,88vh,900px);aspect-ratio:1;cursor:pointer;touch-action:manipulation}
+p{margin:8px}
+</style>
+</head>
+<body>
+<canvas id="view" width="1080" height="1080" tabindex="0" aria-label="Hidden running cheetah. Space pauses or plays, R records."></canvas>
+<p id="msg">Click to pause or play. Press the button to record, and again to stop.</p>
+<script>
+const S=1080, $=id=>document.getElementById(id);
+const make=()=>Object.assign(document.createElement('canvas'),{width:S,height:S});
+const view=$('view'), vx=view.getContext('2d'), art=make(), ax=art.getContext('2d'), layer=make(), lx=layer.getContext('2d');
+const colors=['#ff2e93','#ff7ac1','#ffb3d9','#d6336c','#ffd60a','#ffee70','#2563eb','#1e90d6','#5b3fb5','#2a2a8f'];
+
+function noise(){
+  const c=make(), g=c.getContext('2d');
+  g.fillStyle='#0b0610'; g.fillRect(0,0,S,S);
+  g.lineWidth=3.2; g.lineCap='round';
+  for(let i=0;i<30000;i++){
+    const x=Math.random()*S, y=Math.random()*S, a=Math.random()*Math.PI, dx=Math.cos(a)*5, dy=Math.sin(a)*5;
+    g.strokeStyle=colors[Math.random()*colors.length|0];
+    g.beginPath();
+    for(const ox of [-S,0,S]) for(const oy of [-S,0,S]){
+      if(x+ox<-8||x+ox>S+8||y+oy<-8||y+oy>S+8) continue;
+      g.moveTo(x+ox-dx,y+oy-dy); g.lineTo(x+ox+dx,y+oy+dy);
+    }
+    g.stroke();
+  }
+  return c;
+}
+const back=noise(), front=noise();
+
+function scroll(g,img,x,y){
+  x=((Math.round(x)%S)+S)%S; y=((Math.round(y)%S)+S)%S;
+  for(const ox of [x-S,x]) for(const oy of [y-S,y]) g.drawImage(img,ox,oy);
+}
+
+function line(g,w,pts){
+  g.lineWidth=w; g.beginPath(); g.moveTo(...pts[0]);
+  for(let i=1;i<pts.length;i++) g.lineTo(...pts[i]);
+  g.stroke();
+}
+function oval(g,x,y,rx,ry,r=0){g.beginPath();g.ellipse(x,y,rx,ry,r,0,7);g.fill();}
+function ik(a,b,l1,l2,bend){
+  let dx=b[0]-a[0], dy=b[1]-a[1], d=Math.hypot(dx,dy)||1;
+  const ux=dx/d, uy=dy/d; d=Math.min(d,l1+l2-1);
+  const k=(l1*l1-l2*l2+d*d)/(2*d), h=Math.sqrt(Math.max(0,l1*l1-k*k))*bend;
+  return [[a[0]+ux*k-uy*h, a[1]+uy*k+ux*h],[a[0]+ux*d, a[1]+uy*d]];
+}
+
+// Paw path over one stride: planted and sweeping back, then a curved swing forward
+function paw(p,land,off,swing){
+  const duty=.22;
+  if(p<duty) return [land+(off-land)*p/duty, 705];
+  const pts=[[off,705],...swing,[land,705]], n=pts.length-1;
+  const u=(p-duty)/(1-duty)*n, i=Math.min(n-1,u|0), f=u-i;
+  const a=pts[Math.max(0,i-1)], b=pts[i], c=pts[i+1], d=pts[Math.min(n,i+2)];
+  return [0,1].map(k=>.5*(2*b[k]+(c[k]-a[k])*f+(2*a[k]-5*b[k]+4*c[k]-d[k])*f*f+(3*b[k]-a[k]-3*c[k]+d[k])*f*f*f));
+}
+
+function cheetah(g,p){
+  // extended flight near p=.38, gathered flight near p=.88
+  const w=p*Math.PI*2, e=Math.cos(w-.38*Math.PI*2), bob=-15*Math.cos(2*(w-.38*Math.PI*2));
+  const pitch=10*Math.sin(w-.1);
+  const hip=[365-42*e, 482+bob+pitch], sh=[620+32*e, 490+bob-pitch];
+  g.fillStyle=g.strokeStyle='#fff'; g.lineCap=g.lineJoin='round';
+  // rotary gallop: two hind strikes, a leap, two front strikes, then legs tuck under
+  for(const [start,rear] of [[0,true],[.1,true],[.45,false],[.55,false]]){
+    const q=(p-start+1)%1, root=rear?hip:sh;
+    const at=rear
+      ? paw(q,100,-140,[[-225,625],[-110,590],[80,595],[175,640]])
+      : paw(q,130,-80,[[-125,645],[-50,590],[110,590],[215,640]]);
+    const foot=[root[0]+at[0], at[1]];
+    if(rear){
+      const [knee,hock]=ik(root,[foot[0]-45,foot[1]-70],125,130,-1);
+      const toe=[hock[0]+45,hock[1]+70];
+      line(g,62,[root,knee]); line(g,36,[knee,hock]); line(g,28,[hock,toe]); oval(g,toe[0]+10,toe[1],26,16);
+    }else{
+      const [elbow,wrist]=ik(root,[foot[0]-15,foot[1]-30],122,128,1);
+      const toe=[wrist[0]+15,wrist[1]+30];
+      line(g,48,[root,elbow]); line(g,32,[elbow,wrist]); line(g,26,[wrist,toe]); oval(g,toe[0]+10,toe[1],26,16);
+    }
+  }
+  // tucked-waist body with a flexing spine
+  const mid=(hip[0]+sh[0])/2;
+  g.beginPath();
+  g.moveTo(hip[0]-35,hip[1]-25);
+  g.quadraticCurveTo(mid,430+32*e+bob*.3,sh[0],sh[1]-65);
+  g.quadraticCurveTo(sh[0]+80,sh[1]-20,sh[0]+35,sh[1]+65);
+  g.quadraticCurveTo(sh[0]-30,sh[1]+95,mid,505+12*e);
+  g.quadraticCurveTo(hip[0]+40,hip[1]+30,hip[0],hip[1]+48);
+  g.quadraticCurveTo(hip[0]-55,hip[1]+30,hip[0]-35,hip[1]-25);
+  g.fill();
+  // long tail
+  const t=Math.sin(w-1.9)*65;
+  g.lineWidth=30; g.beginPath(); g.moveTo(hip[0]-25,hip[1]-10);
+  g.bezierCurveTo(hip[0]-110,hip[1]+40,hip[0]-170,hip[1]+40+t,hip[0]-250,hip[1]-25+t);
+  g.stroke(); oval(g,hip[0]-252,hip[1]-27+t,23,19,-.6);
+  // small head, short muzzle, round ears
+  const hx=sh[0]+138, hy=425+bob*.25;
+  line(g,70,[[sh[0]+15,sh[1]-25],[hx-10,hy+8]]);
+  oval(g,hx,hy,48,42); oval(g,hx+40,hy+14,30,23,.2);
+  oval(g,hx-22,hy-40,14,19,-.4); oval(g,hx+6,hy-42,13,17,.1);
+}
+
+let t=0, last=null, playing=true, rec=null, chunks=[], downloads=null;
+function render(){
+  ax.globalCompositeOperation='source-over';
+  scroll(ax,back,-t*150,0);
+  lx.globalCompositeOperation='source-over'; lx.clearRect(0,0,S,S);
+  lx.save(); lx.translate(540,540); lx.scale(1.3,1.3); lx.translate(-515,-535);
+  cheetah(lx,(t*1.35)%1); lx.restore();
+  lx.globalCompositeOperation='source-atop';
+  scroll(lx,front,t*130,t*70);
+  ax.drawImage(layer,0,0);
+  vx.drawImage(art,0,0);
+  drawButton();
+}
+const B={x:S-270,y:S-108,w:240,h:78};
+function drawButton(){
+  vx.fillStyle=rec?'#ff2e93':'#fff'; vx.beginPath(); vx.roundRect(B.x,B.y,B.w,B.h,39); vx.fill();
+  vx.fillStyle=rec?'#fff':'#e0115f';
+  if(rec) vx.fillRect(B.x+34,B.y+26,26,26); else oval(vx,B.x+47,B.y+39,15,15);
+  vx.fillStyle=rec?'#fff':'#231420'; vx.font='600 34px system-ui,sans-serif'; vx.textBaseline='middle';
+  vx.fillText(rec?'Stop':'Record',B.x+80,B.y+41);
+}
+function loop(now){
+  if(playing&&last!==null) t+=Math.min(.05,(now-last)/1000);
+  last=now; render(); requestAnimationFrame(loop);
+}
+
+function toggle(){
+  playing=!playing;
+  if(rec){playing?rec.resume():rec.pause();}
+}
+function record(){
+  if(rec){rec.stop();return;}
+  if(!window.MediaRecorder||!art.captureStream){$('msg').textContent='This browser can’t record a canvas. Try Chrome, Edge or Safari on a computer.';return;}
+  const type=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
+  playing=true; chunks=[];
+  rec=new MediaRecorder(art.captureStream(60),{mimeType:type,videoBitsPerSecond:16e6});
+  rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  rec.onstop=()=>{rec=null; save(new Blob(chunks,{type:type.split(';')[0]}), type.includes('mp4')?'mp4':'webm');};
+  rec.start(500);
+  $('msg').textContent='Recording. Press Stop to save the video.';
+}
+async function save(blob,ext){
+  const filename='hidden-cheetah.'+ext;
+  try{
+    if(downloads) await downloads.save({filename,data:blob});
+    else{
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename; a.click();
+    }
+    $('msg').textContent='Video ready: '+filename;
+  }catch(err){$('msg').textContent='The video wasn’t saved. Press Record to try again.';}
+}
+view.addEventListener('click',e=>{
+  const r=view.getBoundingClientRect(), x=(e.clientX-r.left)*S/r.width, y=(e.clientY-r.top)*S/r.height;
+  (x>=B.x&&x<=B.x+B.w&&y>=B.y&&y<=B.y+B.h)?record():toggle();
+});
+view.addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();toggle();}
+  if(e.key.toLowerCase()==='r') record();
+});
+window.claude?.use?.('downloads').then(d=>downloads=d);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
